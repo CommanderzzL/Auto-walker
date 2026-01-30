@@ -1,0 +1,210 @@
+local player = game.Players.LocalPlayer
+local character = script.Parent
+local humanoid = character:WaitForChild("Humanoid")
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+local UserInputService = game:GetService("UserInputService")
+
+local WALK_SPEED = 16
+local TURN_SPEED = 2
+
+local waypoints = {}
+local isPlaying = false
+
+local function createUI()
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "WaypointWalkerUI"
+	screenGui.ResetOnSpawn = false
+	screenGui.Parent = player:WaitForChild("PlayerGui")
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.new(0, 220, 0, 280)
+	mainFrame.Position = UDim2.new(1, -230, 0.5, -140)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Parent = screenGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = mainFrame
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 40)
+	title.BackgroundTransparency = 1
+	title.Text = "Waypoint Walker"
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.TextSize = 18
+	title.Font = Enum.Font.GothamBold
+	title.Parent = mainFrame
+
+	local waypointLabel = Instance.new("TextLabel")
+	waypointLabel.Name = "WaypointLabel"
+	waypointLabel.Size = UDim2.new(1, -20, 0, 30)
+	waypointLabel.Position = UDim2.new(0, 10, 0, 45)
+	waypointLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	waypointLabel.Text = "Waypoints: 0"
+	waypointLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	waypointLabel.TextSize = 14
+	waypointLabel.Font = Enum.Font.Gotham
+	waypointLabel.Parent = mainFrame
+
+	local labelCorner = Instance.new("UICorner")
+	labelCorner.CornerRadius = UDim.new(0, 5)
+	labelCorner.Parent = waypointLabel
+
+	local recordBtn = Instance.new("TextButton")
+	recordBtn.Name = "RecordButton"
+	recordBtn.Size = UDim2.new(1, -20, 0, 50)
+	recordBtn.Position = UDim2.new(0, 10, 0, 85)
+	recordBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+	recordBtn.Text = "📍 RECORD"
+	recordBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	recordBtn.TextSize = 16
+	recordBtn.Font = Enum.Font.GothamBold
+	recordBtn.Parent = mainFrame
+
+	local recordCorner = Instance.new("UICorner")
+	recordCorner.CornerRadius = UDim.new(0, 8)
+	recordCorner.Parent = recordBtn
+
+	local playBtn = Instance.new("TextButton")
+	playBtn.Name = "PlayButton"
+	playBtn.Size = UDim2.new(1, -20, 0, 50)
+	playBtn.Position = UDim2.new(0, 10, 0, 145)
+	playBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+	playBtn.Text = "▶ PLAY"
+	playBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	playBtn.TextSize = 16
+	playBtn.Font = Enum.Font.GothamBold
+	playBtn.Parent = mainFrame
+
+	local playCorner = Instance.new("UICorner")
+	playCorner.CornerRadius = UDim.new(0, 8)
+	playCorner.Parent = playBtn
+
+	local stopBtn = Instance.new("TextButton")
+	stopBtn.Name = "StopButton"
+	stopBtn.Size = UDim2.new(1, -20, 0, 50)
+	stopBtn.Position = UDim2.new(0, 10, 0, 205)
+	stopBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+	stopBtn.Text = "⏹ STOP"
+	stopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	stopBtn.TextSize = 16
+	stopBtn.Font = Enum.Font.GothamBold
+	stopBtn.Parent = mainFrame
+
+	local stopCorner = Instance.new("UICorner")
+	stopCorner.CornerRadius = UDim.new(0, 8)
+	stopCorner.Parent = stopBtn
+
+	local clearBtn = Instance.new("TextButton")
+	clearBtn.Name = "ClearButton"
+	clearBtn.Size = UDim2.new(1, -20, 0, 35)
+	clearBtn.Position = UDim2.new(0, 10, 1, -45)
+	clearBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+	clearBtn.Text = "🗑 Clear"
+	clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	clearBtn.TextSize = 12
+	clearBtn.Font = Enum.Font.Gotham
+	clearBtn.Parent = mainFrame
+
+	local clearCorner = Instance.new("UICorner")
+	clearCorner.CornerRadius = UDim.new(0, 6)
+	clearCorner.Parent = clearBtn
+
+	return waypointLabel, recordBtn, playBtn, stopBtn, clearBtn
+end
+
+local waypointLabel, recordBtn, playBtn, stopBtn, clearBtn = createUI()
+
+local function updateWaypointLabel()
+	waypointLabel.Text = "Waypoints: " .. #waypoints
+end
+
+local function addWaypoint()
+	if isPlaying then return end
+	table.insert(waypoints, humanoidRootPart.Position)
+	updateWaypointLabel()
+end
+
+local function walkToPosition(targetPos)
+	humanoid:MoveTo(targetPos)
+
+	local reached = false
+	local connection
+
+	connection = humanoid.MoveToFinished:Connect(function()
+		reached = true
+	end)
+
+	local timeout = tick() + 10
+
+	while not reached and tick() < timeout and isPlaying do
+		task.wait(0.1)
+	end
+
+	connection:Disconnect()
+end
+
+local function playPath()
+	if #waypoints < 2 then
+		waypointLabel.Text = "Need 2+ waypoints!"
+		task.wait(2)
+		updateWaypointLabel()
+		return
+	end
+
+	if isPlaying then return end
+	isPlaying = true
+
+	for i = 1, #waypoints do
+		if not isPlaying then break end
+		waypointLabel.Text = "Walking to #" .. i
+		walkToPosition(waypoints[i])
+	end
+
+	waypointLabel.Text = "Complete!"
+	task.wait(1)
+
+	isPlaying = false
+	updateWaypointLabel()
+end
+
+local function stopPlayback()
+	isPlaying = false
+	humanoid:Move(Vector3.zero, false)
+	waypointLabel.Text = "Stopped!"
+	task.wait(1)
+	updateWaypointLabel()
+end
+
+local function clearWaypoints()
+	if isPlaying then return end
+	waypoints = {}
+	updateWaypointLabel()
+end
+
+recordBtn.MouseButton1Click:Connect(addWaypoint)
+
+playBtn.MouseButton1Click:Connect(function()
+	task.spawn(playPath)
+end)
+
+stopBtn.MouseButton1Click:Connect(stopPlayback)
+
+clearBtn.MouseButton1Click:Connect(clearWaypoints)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+
+	if input.KeyCode == Enum.KeyCode.R then
+		addWaypoint()
+	elseif input.KeyCode == Enum.KeyCode.P then
+		task.spawn(playPath)
+	elseif input.KeyCode == Enum.KeyCode.S then
+		stopPlayback()
+	elseif input.KeyCode == Enum.KeyCode.C then
+		clearWaypoints()
+	end
+end)
